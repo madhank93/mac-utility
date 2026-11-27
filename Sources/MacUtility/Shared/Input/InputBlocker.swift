@@ -1,0 +1,232 @@
+import CoreGraphics
+import Foundation
+import IOKit.hidsystem
+
+enum InputBlockerError: Error { case tapCreateFailed }
+
+enum BlockPolicy {
+    /// NSEvent.EventType raw values with no CGEventType case: systemDefined (media,
+    /// brightness, backlight keys).
+    static let keyboardRaw: Set<UInt32> = [10, 12, 14]  // keyDown, flagsChanged, systemDefined
+    /// Mouse buttons/moves/drags 1-7, scroll 22, tablet 23-24, other mouse 25-27,
+    /// rotate 18, begin/end gesture 19-20, gesture 29, magnify 30, swipe 31,
+    /// smart magnify 32, quick look 33, pressure 34.
+    static let pointerRaw: Set<UInt32> = Set(1...7).union([18, 19, 20, 22, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34])
+
+    /// Pure decision, unit-testable. true = swallow the event.
+    static func shouldBlock(_ type: CGEventType, options: LockOptions, isAccessibilityInjected: Bool) -> Bool {
+        if isAccessibilityInjected { return false }
+        let raw = type.rawValue
+        // keyUp (11) always passes: releases keys held when the lock began (M1).
+        if options.keyboard && keyboardRaw.contains(raw) { return true }
+        if options.pointer && pointerRaw.contains(raw) { return true }
+        return false
+    }
+
+    static let mask: CGEventMask = keyboardRaw.union(pointerRaw).union([11])
+        .reduce(0) { $0 | (CGEventMask(1) << CGEventMask($1)) }
+}
+
+final class InputBlocker {
+    var onKeyDown: ((UInt16) -> Void)?
+    var onUnlockButton: ((Bool) -> Void)?
+    var onTapFailed: (() -> Void)?
+
+    private let lock = NSLock()
+    private var tap: CFMachPort?
+    private var options = LockOptions()
+    private var eatingMouseUp = false
+    private var passNextMouseUp = false
+    private var stopping = false
+    private var restored = false
+    private var capsLockAtStart: Bool?
+    // Watchdog state, read on the tap thread so unlock works even if main hangs.
+    private var leftDownAt: CFAbsoluteTime?
+    private var hardDeadline: CFAbsoluteTime = .infinity
+    private var eatDeadline: CFAbsoluteTime = .infinity
+
+    init() {}
+
+    func start(options: LockOptions) throws {
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                          eventsOfInterest: BlockPolicy.mask, callback: tapCallback, userInfo: me)
+            ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                 eventsOfInterest: BlockPolicy.mask, callback: tapCallback, userInfo: me)
+        else { throw InputBlockerError.tapCreateFailed }
+
+        lock.lock()
+        self.tap = tap
+        self.options = options
+        eatingMouseUp = false
+        stopping = false
+        restored = false
+        leftDownAt = nil
+        eatDeadline = .infinity
+        // Auto-unlock runs on main; this backstop fires if main never gets to it.
+        hardDeadline = options.autoUnlockSeconds.map { CFAbsoluteTimeGetCurrent() + $0 + 15 } ?? .infinity
+        // M2: a button already down at lock time gets its release delivered.
+        passNextMouseUp = CGEventSource.buttonState(.hidSystemState, button: .left)
+        lock.unlock()
+        capsLockAtStart = Self.capsLock()
+
+        guard let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
+            teardown(expected: true)
+            throw InputBlockerError.tapCreateFailed
+        }
+        // F2: own thread + run loop, so a hung main thread cannot stall the tap.
+        let thread = Thread { [self] in
+            let rl = CFRunLoopGetCurrent()
+            CFRunLoopAddSource(rl, source, .commonModes)
+            let watchdog = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 0.25, 0.25, 0, 0) { [self] _ in
+                checkWatchdog()
+            }
+            CFRunLoopAddTimer(rl, watchdog, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            // Returns once the port is invalidated: by teardown, or by the OS (F4).
+            CFRunLoopRun()
+            CFRunLoopTimerInvalidate(watchdog)
+            lock.lock(); let expected = stopping; lock.unlock()
+            if !expected { DispatchQueue.main.async { self.onTapFailed?() } }
+        }
+        thread.name = "InputBlocker"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    func stop(swallowNextMouseUp: Bool) {
+        lock.lock()
+        let active = tap != nil && !stopping && !eatingMouseUp
+        if active && swallowNextMouseUp { eatingMouseUp = true }
+        lock.unlock()
+        guard active else { return }
+        // Done now, not at teardown, so a session started right after this one
+        // never gets this one's modifier/Caps Lock reset.
+        restoreModifiers()
+        if swallowNextMouseUp {
+            // Eat until the button is really released; the watchdog caps the wait.
+            lock.lock(); eatDeadline = CFAbsoluteTimeGetCurrent() + 10; lock.unlock()
+        } else {
+            teardown(expected: true)
+        }
+    }
+
+    /// Main-independent failsafe: runs on the tap thread every 0.25 s.
+    private func checkWatchdog() {
+        let now = CFAbsoluteTimeGetCurrent()
+        lock.lock()
+        // While eating the session has already ended; only the eat cap applies.
+        let eating = eatingMouseUp
+        let heldTooLong = !eating && (leftDownAt.map { now - $0 > options.holdToUnlockSeconds + 2 } ?? false)
+        let expired = !eating && now > hardDeadline
+        let eatDone = eating && now > eatDeadline
+        lock.unlock()
+        if eatDone { teardown(expected: true) }
+        else if heldTooLong || expired {
+            // Main should have ended the session already; it's stuck, so free input ourselves.
+            restoreModifiers()
+            teardown(expected: false)
+        }
+    }
+
+    /// expected=false makes the tap thread report onTapFailed, so the session
+    /// cleans up once main recovers.
+    private func teardown(expected: Bool) {
+        lock.lock()
+        let tap = self.tap
+        self.tap = nil
+        stopping = expected
+        lock.unlock()
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        CFMachPortInvalidate(tap)
+    }
+
+    private func restoreModifiers() {
+        lock.lock()
+        let already = restored
+        restored = true
+        lock.unlock()
+        guard !already else { return }
+        // M1: clear modifiers whose key-up the system never saw.
+        if let clear = CGEvent(source: nil) {
+            clear.type = .flagsChanged
+            clear.flags = []
+            clear.post(tap: .cghidEventTap)
+        }
+        // I3: Caps Lock may toggle in hardware even while its event is swallowed.
+        if let before = capsLockAtStart, Self.capsLock() != before { Self.setCapsLock(before) }
+    }
+
+    fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> CGEvent? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            lock.lock(); let tap = self.tap; lock.unlock()
+            guard let tap else { return event }
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if !CGEvent.tapIsEnabled(tap: tap) { DispatchQueue.main.async { self.onTapFailed?() } }
+            return event
+        }
+
+        lock.lock()
+        let options = self.options, eating = eatingMouseUp
+        let passMouseUp = type == .leftMouseUp && passNextMouseUp
+        if passMouseUp { passNextMouseUp = false }
+        lock.unlock()
+
+        if eating {
+            if type == .leftMouseDragged { return nil }
+            guard type == .leftMouseUp else { return event }
+            teardown(expected: true)
+            return nil
+        }
+
+        if type == .leftMouseDown || type == .leftMouseUp {
+            lock.lock(); leftDownAt = type == .leftMouseDown ? CFAbsoluteTimeGetCurrent() : nil; lock.unlock()
+        }
+
+        switch type {
+        case .keyDown:
+            let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+            DispatchQueue.main.async { self.onKeyDown?(code) }
+        case .leftMouseDown, .leftMouseUp:
+            let down = type == .leftMouseDown
+            DispatchQueue.main.async { self.onUnlockButton?(down) }
+        default: break
+        }
+        if passMouseUp { return event }
+
+        // I10: hardware events carry source pid 0; anything posted by a process
+        // (Voice Control, Switch Control, Keyboard Viewer) has its pid.
+        // ponytail: also passes user-space drivers that post CGEvents; add a bundle allowlist if one leaks.
+        let injected = event.getIntegerValueField(.eventSourceUnixProcessID) != 0
+        return BlockPolicy.shouldBlock(type, options: options, isAccessibilityInjected: injected) ? nil : event
+    }
+
+    private static func withHIDSystem<T>(_ body: (io_connect_t) -> T?) -> T? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        var conn: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &conn) == KERN_SUCCESS else { return nil }
+        defer { IOServiceClose(conn) }
+        return body(conn)
+    }
+
+    private static func capsLock() -> Bool? {
+        withHIDSystem { conn in
+            var state = false
+            return IOHIDGetModifierLockState(conn, Int32(kIOHIDCapsLockState), &state) == KERN_SUCCESS ? state : nil
+        }
+    }
+
+    private static func setCapsLock(_ on: Bool) {
+        _ = withHIDSystem { IOHIDSetModifierLockState($0, Int32(kIOHIDCapsLockState), on) }
+    }
+}
+
+private func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
+                         userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    guard let userInfo else { return Unmanaged.passUnretained(event) }
+    let blocker = Unmanaged<InputBlocker>.fromOpaque(userInfo).takeUnretainedValue()
+    return blocker.handle(type, event).map { Unmanaged.passUnretained($0) }
+}
