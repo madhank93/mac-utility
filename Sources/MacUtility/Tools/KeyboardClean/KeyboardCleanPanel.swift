@@ -35,7 +35,7 @@ struct KeyboardCleanPanel: View {
             .padding(24)
             .frame(maxWidth: 560, alignment: .leading)
         }
-        .onChange(of: lockPointer) {
+        .onChange(of: lockPointer, initial: true) {
             if lockPointer && autoUnlockSeconds == 0 { autoUnlockSeconds = 120 }   // F5
         }
     }
@@ -56,9 +56,11 @@ struct KeyboardCleanPanel: View {
             Button { session.start() } label: {
                 HStack {
                     Text(startTitle).font(.headline)
-                    Text("⌃⌥⌘K").font(.caption.monospaced())
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.white.opacity(0.2), in: Capsule())
+                    if AppDelegate.hotKeyRegistered {
+                        Text("⌃⌥⌘K").font(.caption.monospaced())
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(.white.opacity(0.2), in: Capsule())
+                    }
                 }
                 .padding(.horizontal, 24).padding(.vertical, 10)
                 .foregroundStyle(.white)

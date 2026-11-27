@@ -187,8 +187,10 @@ private struct KeyboardDiagram: View {
     static let arrows = (left: k("◀", kVK_LeftArrow), up: k("▲", kVK_UpArrow),
                          down: k("▼", kVK_DownArrow), right: k("▶", kVK_RightArrow))
 
+    /// Excludes the F-row: on Apple keyboards F1–F12 arrive as media/system events
+    /// without kVK_F* keycodes, so they could never count and 100% would be unreachable.
     static let allCodes: Set<UInt16> = {
-        let keys: [Key] = rows.flatMap { $0 } + [arrows.left, arrows.up, arrows.down, arrows.right]
+        let keys: [Key] = rows.dropFirst().flatMap { $0 } + [k("esc", kVK_Escape), arrows.left, arrows.up, arrows.down, arrows.right]
         return Set(keys.map { UInt16($0.code) })
     }()
 

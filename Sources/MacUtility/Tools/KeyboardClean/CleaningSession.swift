@@ -63,14 +63,24 @@ import IOKit.pwr_mgt
         countdownTimer = nil
 
         let blocker = InputBlocker()
-        blocker.onKeyDown = { [weak self] code in
-            MainActor.assumeIsolated { _ = self?.touchedKeys.insert(code) }
+        // Callbacks queued by a previous session's blocker must not touch this one.
+        blocker.onKeyDown = { [weak self, weak blocker] code in
+            MainActor.assumeIsolated {
+                guard let self, self.blocker === blocker else { return }
+                self.touchedKeys.insert(code)
+            }
         }
-        blocker.onUnlockButton = { [weak self] down in
-            MainActor.assumeIsolated { self?.unlockButton(down) }
+        blocker.onUnlockButton = { [weak self, weak blocker] down in
+            MainActor.assumeIsolated {
+                guard let self, self.blocker === blocker else { return }
+                self.unlockButton(down)
+            }
         }
-        blocker.onTapFailed = { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
+        blocker.onTapFailed = { [weak self, weak blocker] in
+            MainActor.assumeIsolated {
+                guard let self, self.blocker === blocker else { return }
+                self.end()
+            }
         }
         do {
             try blocker.start(options: options)

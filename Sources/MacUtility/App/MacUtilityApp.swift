@@ -31,7 +31,11 @@ struct MacUtilityApp: App {
         }
         MenuBarExtra("Mac Utility", systemImage: "keyboard", isInserted: Binding(
             get: { showIn != .dock },
-            set: { if !$0 { showIn = .dock } }   // user ⌘-dragged the item out of the menu bar
+            set: {   // user ⌘-dragged the item out of the menu bar
+                guard !$0 else { return }
+                showIn = .dock
+                ShowIn.dock.applyActivationPolicy()   // RootView's onChange doesn't run when the window is closed
+            }
         )) {
             MenuContent()
         }
@@ -80,6 +84,8 @@ private struct MenuContent: View {
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// false when another app already owns ⌃⌥⌘K; the panel hides the shortcut chip.
+    static var hotKeyRegistered = false
     private var hotKey: EventHotKeyRef?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -90,13 +96,14 @@ private struct MenuContent: View {
     /// Carbon hotkeys need no Accessibility grant and fire even when the app is in the background.
     private func registerHotKey() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+        let installed = InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
             Task { @MainActor in CleaningSession.shared.start() }
             return noErr
         }, 1, &spec, nil, nil)
         let id = EventHotKeyID(signature: OSType(0x4D55_544C), id: 1)  // 'MUTL'
-        RegisterEventHotKey(UInt32(kVK_ANSI_K), UInt32(controlKey | optionKey | cmdKey),
-                            id, GetApplicationEventTarget(), 0, &hotKey)
+        Self.hotKeyRegistered = installed == noErr
+            && RegisterEventHotKey(UInt32(kVK_ANSI_K), UInt32(controlKey | optionKey | cmdKey),
+                                   id, GetApplicationEventTarget(), 0, &hotKey) == noErr
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -108,6 +115,7 @@ private struct MenuContent: View {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard UserDefaults.standard.bool(forKey: KeyboardCleanPanel.startOnDockClickKey) else { return true }
         CleaningSession.shared.start()
-        return false
+        // Still show the window: in Dock-only mode it is the only way back to settings.
+        return true
     }
 }

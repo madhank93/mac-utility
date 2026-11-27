@@ -79,11 +79,12 @@ final class InputBlocker {
             let rl = CFRunLoopGetCurrent()
             CFRunLoopAddSource(rl, source, .commonModes)
             let watchdog = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 0.25, 0.25, 0, 0) { [self] _ in
-                checkWatchdog()
+                if !checkWatchdog(tap) { CFRunLoopStop(rl) }
             }
             CFRunLoopAddTimer(rl, watchdog, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
-            // Returns once the port is invalidated: by teardown, or by the OS (F4).
+            // The watchdog timer keeps the loop alive, so it stops the loop itself
+            // once the tap is torn down or invalidated by the OS (F4).
             CFRunLoopRun()
             CFRunLoopTimerInvalidate(watchdog)
             lock.lock(); let expected = stopping; lock.unlock()
@@ -100,44 +101,52 @@ final class InputBlocker {
         if active && swallowNextMouseUp { eatingMouseUp = true }
         lock.unlock()
         guard active else { return }
-        // Done now, not at teardown, so a session started right after this one
-        // never gets this one's modifier/Caps Lock reset.
-        restoreModifiers()
+        // Modifiers are reset now, not at final teardown, so a session started
+        // right after this one never gets this one's reset.
         if swallowNextMouseUp {
             // Eat until the button is really released; the watchdog caps the wait.
+            // The tap stays up, but our posted reset carries our pid and passes as injected.
             lock.lock(); eatDeadline = CFAbsoluteTimeGetCurrent() + 10; lock.unlock()
+            restoreModifiers()
         } else {
             teardown(expected: true)
+            restoreModifiers()
         }
     }
 
     /// Main-independent failsafe: runs on the tap thread every 0.25 s.
-    private func checkWatchdog() {
+    /// Returns false when the tap is gone and the thread's run loop should end.
+    private func checkWatchdog(_ port: CFMachPort) -> Bool {
         let now = CFAbsoluteTimeGetCurrent()
         lock.lock()
+        let alive = tap != nil && CFMachPortIsValid(port)
         // While eating the session has already ended; only the eat cap applies.
         let eating = eatingMouseUp
+        // Physical button state too: a mouse-up missed while the tap was disabled leaves leftDownAt stale.
         let heldTooLong = !eating && (leftDownAt.map { now - $0 > options.holdToUnlockSeconds + 2 } ?? false)
+            && CGEventSource.buttonState(.hidSystemState, button: .left)
         let expired = !eating && now > hardDeadline
         let eatDone = eating && now > eatDeadline
         lock.unlock()
-        if eatDone { teardown(expected: true) }
-        else if heldTooLong || expired {
+        guard alive else { return false }
+        if eatDone { teardown(expected: true); return false }
+        if heldTooLong || expired {
             // Main should have ended the session already; it's stuck, so free input ourselves.
-            restoreModifiers()
             teardown(expected: false)
+            restoreModifiers()
+            return false
         }
+        return true
     }
 
     /// expected=false makes the tap thread report onTapFailed, so the session
     /// cleans up once main recovers.
     private func teardown(expected: Bool) {
         lock.lock()
-        let tap = self.tap
+        guard let tap = self.tap else { lock.unlock(); return }
         self.tap = nil
         stopping = expected
         lock.unlock()
-        guard let tap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
         CFMachPortInvalidate(tap)
     }
@@ -163,7 +172,8 @@ final class InputBlocker {
             lock.lock(); let tap = self.tap; lock.unlock()
             guard let tap else { return event }
             CGEvent.tapEnable(tap: tap, enable: true)
-            if !CGEvent.tapIsEnabled(tap: tap) { DispatchQueue.main.async { self.onTapFailed?() } }
+            lock.lock(); let tornDown = self.tap == nil; lock.unlock()
+            if !tornDown && !CGEvent.tapIsEnabled(tap: tap) { DispatchQueue.main.async { self.onTapFailed?() } }
             return event
         }
 
