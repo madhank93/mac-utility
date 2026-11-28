@@ -137,7 +137,13 @@ private struct UnlockRing: View {
 @MainActor private func unlockHint(_ session: CleaningSession) -> String {
     let s = session.options.holdToUnlockSeconds
     let n = s == s.rounded() ? String(Int(s)) : String(format: "%.1f", s)
-    return "Hold click for \(n) s to unlock"
+    let hold = "Hold click for \(n) s to unlock"
+    switch session.options.relayStep {
+    case .keyboard?: return "Step 1 of 3 · Wipe the keyboard · Click to continue"
+    case .trackpad?: return "Step 2 of 3 · Wipe the trackpad · Press Space to continue"
+    case .screen?: return "Step 3 of 3 · Wipe the screen · \(hold)"
+    case nil: return hold
+    }
 }
 
 private func clock(_ seconds: Double) -> String {
@@ -147,9 +153,8 @@ private func clock(_ seconds: Double) -> String {
 
 // MARK: - Keyboard diagram
 
-/// Mac ANSI layout keyed by macOS virtual keycodes, so it matches what the event tap reports.
-// ponytail: ANSI only; pick ISO/JIS rows via KBGetLayoutType(LMGetKbdType()) when needed.
-private struct KeyboardDiagram: View {
+/// Mac ANSI / ISO / JIS layout keyed by macOS virtual keycodes, so it matches what the event tap reports.
+struct KeyboardDiagram: View {
     let touched: Set<UInt16>
 
     struct Key { let label: String; let code: Int; var width: Double = 1 }
@@ -183,16 +188,40 @@ private struct KeyboardDiagram: View {
     private static let modifierRow: [Key] = [k("fn", kVK_Function), k("ctrl", kVK_Control), k("opt", kVK_Option),
         k("cmd", kVK_Command, 1.25), k("", kVK_Space, 5), k("cmd", kVK_RightCommand, 1.25), k("opt", kVK_RightOption)]
 
-    static let rows: [[Key]] = [fnRow, numberRow, qwertyRow, homeRow, shiftRow, modifierRow]
+    static let layout = Int(KBGetLayoutType(Int16(LMGetKbdType())))
+
+    static func rows(for layout: Int) -> [[Key]] {
+        switch layout {
+        case kKeyboardISO:
+            let number: [Key] = [k("§", kVK_ISO_Section)] + numberRow.dropFirst()
+            let qwerty: [Key] = qwertyRow.dropLast() + [k("return", kVK_Return, 1.5)]
+            // Return sits in both rows to draw the tall ISO key; allCodes is a Set so it counts once.
+            let home: [Key] = homeRow.dropLast() + [k("\\", kVK_ANSI_Backslash), k("return", kVK_Return, 1.25)]
+            let shift: [Key] = [k("shift", kVK_Shift, 1.25), k("`", kVK_ANSI_Grave)] + shiftRow.dropFirst()
+            return [fnRow, number, qwerty, home, shift, modifierRow]
+        case kKeyboardJIS:
+            // JIS Macs have no grave key left of 1, so it's dropped rather than left unreachable.
+            let number: [Key] = numberRow.dropFirst().dropLast() + [k("¥", kVK_JIS_Yen), k("delete", kVK_Delete, 1.5)]
+            let shift: [Key] = shiftRow.dropLast() + [k("_", kVK_JIS_Underscore), k("shift", kVK_RightShift, 1.25)]
+            let space: [Key] = [k("英数", kVK_JIS_Eisu), k("", kVK_Space, 3), k("かな", kVK_JIS_Kana)]
+            let modifier: [Key] = modifierRow.prefix(4) + space + modifierRow.suffix(2)
+            return [fnRow, number, qwertyRow, homeRow, shift, modifier]
+        default:
+            return [fnRow, numberRow, qwertyRow, homeRow, shiftRow, modifierRow]
+        }
+    }
+
+    static let rows: [[Key]] = rows(for: layout)
     static let arrows = (left: k("◀", kVK_LeftArrow), up: k("▲", kVK_UpArrow),
                          down: k("▼", kVK_DownArrow), right: k("▶", kVK_RightArrow))
 
     /// Excludes the F-row: on Apple keyboards F1–F12 arrive as media/system events
     /// without kVK_F* keycodes, so they could never count and 100% would be unreachable.
-    static let allCodes: Set<UInt16> = {
-        let keys: [Key] = rows.dropFirst().flatMap { $0 } + [k("esc", kVK_Escape), arrows.left, arrows.up, arrows.down, arrows.right]
-        return Set(keys.map { UInt16($0.code) })
-    }()
+    static func countedKeys(for layout: Int) -> [Key] {
+        rows(for: layout).dropFirst().flatMap { $0 } + [k("esc", kVK_Escape), arrows.left, arrows.up, arrows.down, arrows.right]
+    }
+
+    static let allCodes: Set<UInt16> = Set(countedKeys(for: layout).map { UInt16($0.code) })
 
     static func coverage(_ touched: Set<UInt16>) -> Double {
         Double(touched.intersection(allCodes).count) / Double(allCodes.count)

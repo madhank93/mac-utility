@@ -13,6 +13,7 @@ struct KeyboardCleanPanel: View {
     @AppStorage(LockOptions.Keys.hold) private var holdSeconds = 3.0
     @AppStorage(LockOptions.Keys.auto) private var autoUnlockSeconds = 120.0
     @AppStorage(LockOptions.Keys.countdown) private var countdownSeconds = 3
+    @AppStorage(LockOptions.Keys.relay) private var relay = false
     @AppStorage(startOnDockClickKey) private var startOnDockClick = false
 
     private enum Tab: String, CaseIterable { case lock = "What to lock", screen = "Screen", unlocking = "Unlocking", start = "Start" }
@@ -35,10 +36,12 @@ struct KeyboardCleanPanel: View {
             .padding(24)
             .frame(maxWidth: 560, alignment: .leading)
         }
-        .onChange(of: lockPointer, initial: true) {
-            if lockPointer && autoUnlockSeconds == 0 { autoUnlockSeconds = 120 }   // F5
+        .onChange(of: pointerLocks, initial: true) {
+            if pointerLocks && autoUnlockSeconds == 0 { autoUnlockSeconds = 120 }   // F5
         }
     }
+
+    private var pointerLocks: Bool { lockPointer || relay }
 
     private var header: some View {
         HStack(spacing: 12) {
@@ -130,13 +133,15 @@ struct KeyboardCleanPanel: View {
             Button("Keyboard only") { apply(keyboard: true, pointer: false, display: .dim) }
             Button("Everything") { apply(keyboard: true, pointer: true, display: .dim) }
             Button("Screen") { apply(keyboard: true, pointer: true, display: .black) }
+            Button("Relay") { apply(keyboard: true, pointer: true, display: .dim, relay: true) }
         }
     }
 
-    private func apply(keyboard: Bool, pointer: Bool, display: DisplayMode) {
+    private func apply(keyboard: Bool, pointer: Bool, display: DisplayMode, relay: Bool = false) {
         lockKeyboard = keyboard
         lockPointer = pointer
         self.display = display
+        self.relay = relay
     }
 
     private var options: some View {
@@ -149,8 +154,9 @@ struct KeyboardCleanPanel: View {
 
             switch tab {
             case .lock:
-                Toggle("Keyboard", isOn: $lockKeyboard)
-                Toggle("Trackpad & mouse", isOn: $lockPointer)
+                Toggle("Relay: keyboard, then trackpad, then screen", isOn: $relay)
+                Toggle("Keyboard", isOn: $lockKeyboard).disabled(relay)
+                Toggle("Trackpad & mouse", isOn: $lockPointer).disabled(relay)
             case .screen:
                 Picker("Screen", selection: $display) {
                     Text("Dim with key map").tag(DisplayMode.dim)
@@ -166,12 +172,12 @@ struct KeyboardCleanPanel: View {
                 .pickerStyle(.segmented)
                 Picker("Auto-unlock", selection: $autoUnlockSeconds) {
                     // F5: a locked pointer can't hold-click if the button fails, so the timer is mandatory.
-                    ForEach(lockPointer ? [60.0, 120, 300] : [0.0, 60, 120, 300], id: \.self) {
+                    ForEach(pointerLocks ? [60.0, 120, 300] : [0.0, 60, 120, 300], id: \.self) {
                         Text($0 == 0 ? "Off" : "\(Int($0 / 60)) min").tag($0)
                     }
                 }
                 .pickerStyle(.segmented)
-                if lockPointer {
+                if pointerLocks {
                     Text("Off is unavailable while the trackpad is locked.").font(.caption).foregroundStyle(.secondary)
                 }
             case .start:

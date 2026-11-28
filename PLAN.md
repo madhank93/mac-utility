@@ -90,8 +90,9 @@ function (`CGEventType`, flags, settings → Bool) so it is unit-testable.
 - All keys wiped → "All keys wiped ✓", no auto-unlock.
 
 ### Entry points
-Global hotkey · menu bar · Dock click with "start on launch" · Shortcuts action
-(App Intents) · `macutility://clean` URL.
+Global hotkey · menu bar · Dock click with "start on launch" · `macutility://clean` URL.
+Shortcuts uses the URL via "Open URLs"; a native App Intents action needs an
+Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6 packaging.
 
 ---
 

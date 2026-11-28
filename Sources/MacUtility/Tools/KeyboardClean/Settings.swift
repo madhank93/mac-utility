@@ -10,6 +10,20 @@ struct LockOptions: Equatable {
     /// nil = no timer. Forced non-nil while pointer is locked (F5).
     var autoUnlockSeconds: Double? = 120
     var countdownSeconds: Int = 3
+    /// Non-nil = relay clean (S9); keyboard, pointer and display then follow the step.
+    var relayStep: RelayStep?
+
+    mutating func enter(_ step: RelayStep) {
+        relayStep = step
+        keyboard = true
+        pointer = step != .keyboard
+        display = step == .screen ? .black : .dim
+    }
+
+    /// F5: a locked pointer (relay locks it from step 2) may make hold-to-unlock impossible.
+    mutating func enforceAutoUnlock() {
+        if (pointer || relayStep != nil) && autoUnlockSeconds == nil { autoUnlockSeconds = 120 }
+    }
 
     static func fromDefaults(_ d: UserDefaults = .standard) -> LockOptions {
         var o = LockOptions()
@@ -22,7 +36,8 @@ struct LockOptions: Equatable {
             o.autoUnlockSeconds = s > 0 ? s : nil
         }
         if d.object(forKey: Keys.countdown) != nil { o.countdownSeconds = d.integer(forKey: Keys.countdown) }
-        if o.pointer && o.autoUnlockSeconds == nil { o.autoUnlockSeconds = 120 }
+        if d.bool(forKey: Keys.relay) { o.enter(.keyboard) }
+        o.enforceAutoUnlock()
         return o
     }
 
@@ -33,10 +48,17 @@ struct LockOptions: Equatable {
         static let hold = "kc.holdSeconds"
         static let auto = "kc.autoUnlockSeconds"   // 0 = off
         static let countdown = "kc.countdownSeconds"
+        static let relay = "kc.relay"
     }
 }
 
 enum DisplayMode: String, CaseIterable, Identifiable {
     case dim, black, white, pill
     var id: String { rawValue }
+}
+
+/// Each relay step leaves free only the device that advances it.
+enum RelayStep: Int {
+    case keyboard = 1, trackpad, screen
+    var next: RelayStep? { RelayStep(rawValue: rawValue + 1) }
 }

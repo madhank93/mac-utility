@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import IOKit.hidsystem
@@ -23,6 +24,36 @@ enum BlockPolicy {
         return false
     }
 
+    /// Relay (S9): keyboard step advances on a click, trackpad step on Space. The advancing event is swallowed.
+    static func advancesRelay(_ type: CGEventType, keyCode: UInt16, step: RelayStep?) -> Bool {
+        switch step {
+        case .keyboard?: type == .leftMouseDown
+        case .trackpad?: type == .keyDown && Int(keyCode) == kVK_Space
+        case .screen?, nil: false
+        }
+    }
+
+    /// Coverage counts presses only, so releasing modifiers held at lock time (the start hotkey) doesn't count.
+    static func isKeyPress(_ type: CGEventType, keyCode: UInt16, flags: CGEventFlags) -> Bool {
+        guard type == .flagsChanged else { return type == .keyDown }
+        // Per-side device bits (NX_DEVICE*KEYMASK): with both shifts held, releasing one keeps .maskShift set.
+        let bit: UInt64
+        switch Int(keyCode) {
+        case kVK_Control: bit = 0x1
+        case kVK_Shift: bit = 0x2
+        case kVK_RightShift: bit = 0x4
+        case kVK_Command: bit = 0x8
+        case kVK_RightCommand: bit = 0x10
+        case kVK_Option: bit = 0x20
+        case kVK_RightOption: bit = 0x40
+        case kVK_RightControl: bit = 0x2000
+        case kVK_Function: bit = CGEventFlags.maskSecondaryFn.rawValue
+        case kVK_CapsLock: return true   // the flag reflects lock state, not the key
+        default: return false
+        }
+        return flags.rawValue & bit != 0
+    }
+
     static let mask: CGEventMask = keyboardRaw.union(pointerRaw).union([11])
         .reduce(0) { $0 | (CGEventMask(1) << CGEventMask($1)) }
 }
@@ -31,12 +62,14 @@ final class InputBlocker {
     var onKeyDown: ((UInt16) -> Void)?
     var onUnlockButton: ((Bool) -> Void)?
     var onTapFailed: (() -> Void)?
+    var onRelayAdvance: ((RelayStep) -> Void)?
 
     private let lock = NSLock()
     private var tap: CFMachPort?
     private var options = LockOptions()
     private var eatingMouseUp = false
     private var passNextMouseUp = false
+    private var eatRelayMouseUp = false
     private var stopping = false
     private var restored = false
     private var capsLockAtStart: Bool?
@@ -59,6 +92,7 @@ final class InputBlocker {
         self.tap = tap
         self.options = options
         eatingMouseUp = false
+        eatRelayMouseUp = false
         stopping = false
         restored = false
         leftDownAt = nil
@@ -190,17 +224,40 @@ final class InputBlocker {
             return nil
         }
 
-        if type == .leftMouseDown || type == .leftMouseUp {
+        // The step changes here, under the lock, so the next event (e.g. the click's
+        // mouse-up) is already judged by the new step's options.
+        let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        lock.lock()
+        var advancedTo: RelayStep?
+        if let step = self.options.relayStep, let next = step.next,
+           BlockPolicy.advancesRelay(type, keyCode: code, step: step) {
+            self.options.enter(next)
+            if type == .leftMouseDown { eatRelayMouseUp = true }
+            advancedTo = next
+        }
+        let eatRelayUp = type == .leftMouseUp && eatRelayMouseUp
+        if eatRelayUp { eatRelayMouseUp = false }
+        lock.unlock()
+        if let next = advancedTo {
+            DispatchQueue.main.async { self.onRelayAdvance?(next) }
+            return nil
+        }
+        if eatRelayUp { return nil }
+
+        // Relay steps 1-2 end only by timer: a wiped trackpad must not unlock or trip the hold watchdog.
+        let holdUnlocks = options.relayStep == nil || options.relayStep == .screen
+        if holdUnlocks && (type == .leftMouseDown || type == .leftMouseUp) {
             lock.lock(); leftDownAt = type == .leftMouseDown ? CFAbsoluteTimeGetCurrent() : nil; lock.unlock()
         }
 
         switch type {
-        case .keyDown:
-            let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-            DispatchQueue.main.async { self.onKeyDown?(code) }
+        case .keyDown, .flagsChanged:   // modifiers, caps and fn only send flagsChanged
+            if BlockPolicy.isKeyPress(type, keyCode: code, flags: event.flags) {
+                DispatchQueue.main.async { self.onKeyDown?(code) }
+            }
         case .leftMouseDown, .leftMouseUp:
             let down = type == .leftMouseDown
-            DispatchQueue.main.async { self.onUnlockButton?(down) }
+            if holdUnlocks { DispatchQueue.main.async { self.onUnlockButton?(down) } }
         default: break
         }
         if passMouseUp { return event }

@@ -14,7 +14,7 @@ import IOKit.pwr_mgt
     @Published private(set) var holdProgress: Double = 0
     @Published private(set) var remainingSeconds: Double?
     @Published var lastError: String?
-    private(set) var options = LockOptions()
+    @Published private(set) var options = LockOptions()
 
     private var blocker: InputBlocker?
     private var overlay: LockOverlay?
@@ -22,6 +22,7 @@ import IOKit.pwr_mgt
     private var tickTimer: Timer?
     private var holdTimer: Timer?
     private var assertionID: IOPMAssertionID = 0
+    private var inputSource: TISInputSource?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
 
@@ -34,6 +35,8 @@ import IOKit.pwr_mgt
             return
         }
         lastError = nil
+        var options = options
+        options.enforceAutoUnlock()
         self.options = options
         touchedKeys = []
         holdProgress = 0
@@ -76,6 +79,12 @@ import IOKit.pwr_mgt
                 self.unlockButton(down)
             }
         }
+        blocker.onRelayAdvance = { [weak self, weak blocker] step in
+            MainActor.assumeIsolated {
+                guard let self, self.blocker === blocker else { return }
+                self.advance(to: step)
+            }
+        }
         blocker.onTapFailed = { [weak self, weak blocker] in
             MainActor.assumeIsolated {
                 guard let self, self.blocker === blocker else { return }
@@ -91,6 +100,7 @@ import IOKit.pwr_mgt
         }
         self.blocker = blocker
         phase = .locked
+        inputSource = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
 
         IOPMAssertionCreateWithName(
             kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
@@ -123,6 +133,12 @@ import IOKit.pwr_mgt
         return t
     }
 
+    /// Mirrors the step the tap thread already applied; never moves backwards.
+    private func advance(to step: RelayStep) {
+        guard phase == .locked, let cur = options.relayStep, step.rawValue > cur.rawValue else { return }
+        options.enter(step)
+    }
+
     private func unlockButton(_ down: Bool) {
         guard phase == .locked else { return }
         holdTimer?.invalidate()
@@ -131,10 +147,16 @@ import IOKit.pwr_mgt
         guard down else { return }
         let start = Date()
         let hold = max(options.holdToUnlockSeconds, 0.1)
+        var ticks = 0
         holdTimer = Self.timer(1.0 / 30) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.holdProgress = min(-start.timeIntervalSinceNow / hold, 1)
+                let elapsed = -start.timeIntervalSinceNow
+                if Int(elapsed) > ticks {
+                    ticks = Int(elapsed)
+                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                }
+                self.holdProgress = min(elapsed / hold, 1)
                 // M3: the button is still down; its mouse-up must not click the app below.
                 if self.holdProgress >= 1 { self.finish(swallowNextMouseUp: true) }
             }
@@ -159,9 +181,20 @@ import IOKit.pwr_mgt
         distributedObservers.forEach(DistributedNotificationCenter.default().removeObserver)
         workspaceObservers = []
         distributedObservers = []
+        // I13: a cloth can switch input source via paths the tap misses.
+        if let src = inputSource, let cur = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+           Self.sourceID(cur) != Self.sourceID(src) {
+            TISSelectInputSource(src)
+        }
+        inputSource = nil
         holdProgress = 0
         remainingSeconds = nil
         phase = .idle
+    }
+
+    private static func sourceID(_ src: TISInputSource) -> String? {
+        TISGetInputSourceProperty(src, kTISPropertyInputSourceID)
+            .map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String }
     }
 
     /// S1/S4: at the lock screen or in another user session the tap no longer

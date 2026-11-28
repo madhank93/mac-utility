@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import CoreGraphics
 import Testing
 @testable import MacUtility
@@ -45,5 +46,54 @@ struct BlockPolicyTests {
         for t: CGEventType in [.keyDown, .leftMouseDown, raw(14)] {
             #expect(!BlockPolicy.shouldBlock(t, options: o, isAccessibilityInjected: true))
         }
+    }
+
+    @Test func testRelayStepsAdvanceOnTheFreeDevice() {
+        let space = UInt16(kVK_Space)
+        #expect(BlockPolicy.advancesRelay(.leftMouseDown, keyCode: 0, step: .keyboard))
+        #expect(!BlockPolicy.advancesRelay(.keyDown, keyCode: space, step: .keyboard))
+        #expect(BlockPolicy.advancesRelay(.keyDown, keyCode: space, step: .trackpad))
+        #expect(!BlockPolicy.advancesRelay(.keyDown, keyCode: UInt16(kVK_ANSI_A), step: .trackpad))
+        #expect(!BlockPolicy.advancesRelay(.leftMouseDown, keyCode: 0, step: .trackpad))
+        #expect(!BlockPolicy.advancesRelay(.leftMouseDown, keyCode: 0, step: .screen))
+        #expect(!BlockPolicy.advancesRelay(.keyDown, keyCode: space, step: nil))
+
+        var o = LockOptions()
+        o.enter(.keyboard)
+        #expect(o.keyboard && !o.pointer && o.display == .dim)
+        o.enter(RelayStep.keyboard.next!)
+        #expect(o.relayStep == .trackpad && o.keyboard && o.pointer && o.display == .dim)
+        o.enter(RelayStep.trackpad.next!)
+        #expect(o.keyboard && o.pointer && o.display == .black)
+        #expect(RelayStep.screen.next == nil)
+    }
+
+    @Test func testOnlyModifierPressesCount() {
+        let cmd = UInt16(kVK_Command), rShift = UInt16(kVK_RightShift), fn = UInt16(kVK_Function)
+        let lCmdDown = CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue | 0x8)
+        let rShiftDown = CGEventFlags(rawValue: CGEventFlags.maskShift.rawValue | 0x4)
+        let lShiftOnly = CGEventFlags(rawValue: CGEventFlags.maskShift.rawValue | 0x2)
+        #expect(BlockPolicy.isKeyPress(.flagsChanged, keyCode: cmd, flags: lCmdDown))
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: cmd, flags: []))
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: cmd, flags: .maskShift))
+        #expect(BlockPolicy.isKeyPress(.flagsChanged, keyCode: rShift, flags: rShiftDown))
+        // Releasing right shift while left shift stays held is not a press.
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: rShift, flags: lShiftOnly))
+        #expect(BlockPolicy.isKeyPress(.flagsChanged, keyCode: fn, flags: .maskSecondaryFn))
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: fn, flags: []))
+        #expect(BlockPolicy.isKeyPress(.flagsChanged, keyCode: UInt16(kVK_CapsLock), flags: []))
+        #expect(BlockPolicy.isKeyPress(.keyDown, keyCode: UInt16(kVK_ANSI_A), flags: []))
+        #expect(!BlockPolicy.isKeyPress(.keyUp, keyCode: UInt16(kVK_ANSI_A), flags: []))
+    }
+
+    @Test func testRelayAndPointerForceAutoUnlock() {
+        var o = LockOptions()
+        o.pointer = false
+        o.autoUnlockSeconds = nil
+        o.enforceAutoUnlock()
+        #expect(o.autoUnlockSeconds == nil)
+        o.enter(.keyboard)
+        o.enforceAutoUnlock()
+        #expect(o.autoUnlockSeconds == 120)
     }
 }
