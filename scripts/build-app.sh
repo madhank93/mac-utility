@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Builds and signs build/MacUtility.app from the SwiftPM release product.
+# Optional env: SWIFT_BUILD_FLAGS (e.g. extra --arch), CODESIGN_FLAGS (e.g. --options runtime --timestamp).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-swift build -c release
-bin="$(swift build -c release --show-bin-path)/MacUtility"
+# shellcheck disable=SC2086 # flag lists are meant to word-split
+swift build -c release ${SWIFT_BUILD_FLAGS:-}
+# shellcheck disable=SC2086
+bin="$(swift build -c release ${SWIFT_BUILD_FLAGS:-} --show-bin-path)/MacUtility"
 
 app=build/MacUtility.app
 rm -rf "$app"
@@ -45,6 +48,7 @@ if [[ -z "$identity" ]]; then
     identity="-"
     echo "warning: no Apple Development identity found; ad-hoc signing. The Accessibility grant will be lost on every rebuild." >&2
 fi
-codesign --force --sign "$identity" "$app"
+# shellcheck disable=SC2086
+codesign --force ${CODESIGN_FLAGS:-} --sign "$identity" "$app"
 
 echo "$PWD/$app"
