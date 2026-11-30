@@ -22,18 +22,15 @@ import IOKit.pwr_mgt
     private var tickTimer: Timer?
     private var holdTimer: Timer?
     private var assertionID: IOPMAssertionID = 0
+    /// runModal spins the run loop, so the hotkey could otherwise start a session behind the alert.
+    private var alerting = false
     private var inputSource: TISInputSource?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
 
     func start(options: LockOptions = .fromDefaults()) {
-        guard phase == .idle else { return }
-        // S3: with secure input on, the tap never sees keystrokes.
-        if IsSecureEventInputEnabled() {
-            let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Another app"
-            lastError = "\(app) has secure keyboard entry on, so keys can't be blocked. Close its password field or turn off Secure Keyboard Entry, then try again."
-            return
-        }
+        guard phase == .idle, !alerting else { return }
+        if let message = secureInputMessage() { fail(message); return }
         lastError = nil
         var options = options
         options.enforceAutoUnlock()
@@ -64,6 +61,8 @@ import IOKit.pwr_mgt
     private func lock() {
         countdownTimer?.invalidate()
         countdownTimer = nil
+        // Secure input may have come on during the countdown.
+        if let message = secureInputMessage() { end(); fail(message); return }
 
         let blocker = InputBlocker()
         // Callbacks queued by a previous session's blocker must not touch this one.
@@ -94,8 +93,11 @@ import IOKit.pwr_mgt
         do {
             try blocker.start(options: options)
         } catch {
-            lastError = "Couldn't start the input lock. Re-grant Accessibility (remove and re-add the app)"
             end()
+            // P2: trusted yet the tap fails = a stale grant from an earlier signature.
+            fail(Permissions.isTrusted
+                 ? "Couldn't start the input lock. Re-grant Accessibility: remove Mac Utility from the list, then add it again."
+                 : "Mac Utility needs Accessibility permission. Grant it in System Settings › Privacy & Security › Accessibility.")
             return
         }
         self.blocker = blocker
@@ -115,11 +117,33 @@ import IOKit.pwr_mgt
                 guard let self else { return }
                 // S1 fallback in case the lock notifications don't arrive.
                 if Self.screenIsLocked { self.end(); return }
+                // S3: a click (pointer unlocked) can focus a password field mid-lock, hiding keys from the tap.
+                if let message = self.secureInputMessage() { self.end(); self.fail(message); return }
                 guard let deadline else { return }
                 let left = deadline.timeIntervalSinceNow
                 if left <= 0 { self.end() } else { self.remainingSeconds = left }
             }
         }
+    }
+
+    /// S3: with secure input on, the tap never sees keystrokes.
+    private func secureInputMessage() -> String? {
+        guard IsSecureEventInputEnabled() else { return nil }
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Another app"
+        return "\(app) has secure keyboard entry on, so keys can't be blocked. Close its password field or turn off Secure Keyboard Entry, then try again."
+    }
+
+    /// Starts from the hotkey, menu bar or URL have no panel showing lastError, so alert then.
+    private func fail(_ message: String) {
+        lastError = message
+        guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "Couldn't start cleaning"
+        alert.informativeText = message
+        alerting = true
+        alert.runModal()
+        alerting = false
     }
 
     private static var screenIsLocked: Bool {
@@ -158,7 +182,8 @@ import IOKit.pwr_mgt
                 }
                 self.holdProgress = min(elapsed / hold, 1)
                 // M3: the button is still down; its mouse-up must not click the app below.
-                if self.holdProgress >= 1 { self.finish(swallowNextMouseUp: true) }
+                // An unlocked pointer let the mouse-down through, so its mouse-up must follow it.
+                if self.holdProgress >= 1 { self.finish(swallowNextMouseUp: self.options.pointer) }
             }
         }
     }

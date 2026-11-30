@@ -69,6 +69,7 @@ final class InputBlocker {
     private var options = LockOptions()
     private var eatingMouseUp = false
     private var passNextMouseUp = false
+    private var passButtonUps: Set<Int64> = []
     private var eatRelayMouseUp = false
     private var stopping = false
     private var restored = false
@@ -101,6 +102,10 @@ final class InputBlocker {
         hardDeadline = options.autoUnlockSeconds.map { CFAbsoluteTimeGetCurrent() + $0 + 15 } ?? .infinity
         // M2: a button already down at lock time gets its release delivered.
         passNextMouseUp = CGEventSource.buttonState(.hidSystemState, button: .left)
+        passButtonUps = Set((1...4).compactMap { n -> Int64? in
+            guard let b = CGMouseButton(rawValue: UInt32(n)), CGEventSource.buttonState(.hidSystemState, button: b) else { return nil }
+            return Int64(n)
+        })
         lock.unlock()
         capsLockAtStart = Self.capsLock()
 
@@ -130,6 +135,8 @@ final class InputBlocker {
     }
 
     func stop(swallowNextMouseUp: Bool) {
+        // Only eat a release that is still coming; one already blocked would make us eat the next click's.
+        let swallowNextMouseUp = swallowNextMouseUp && CGEventSource.buttonState(.hidSystemState, button: .left)
         lock.lock()
         let active = tap != nil && !stopping && !eatingMouseUp
         if active && swallowNextMouseUp { eatingMouseUp = true }
@@ -211,10 +218,12 @@ final class InputBlocker {
             return event
         }
 
+        let button = event.getIntegerValueField(.mouseEventButtonNumber)
         lock.lock()
         let options = self.options, eating = eatingMouseUp
-        let passMouseUp = type == .leftMouseUp && passNextMouseUp
+        var passMouseUp = type == .leftMouseUp && passNextMouseUp
         if passMouseUp { passNextMouseUp = false }
+        if type == .rightMouseUp || type == .otherMouseUp { passMouseUp = passButtonUps.remove(button) != nil }
         lock.unlock()
 
         if eating {

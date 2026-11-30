@@ -41,7 +41,10 @@ private struct DimView: View {
 
     @ViewBuilder private var status: some View {
         if case .countdown(let n) = session.phase {
-            Text("Locking in \(n)…").font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
+            VStack(spacing: 12) {
+                Text("Locking in \(n)…").font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
+                Button("Cancel") { session.end() }
+            }
         } else {
             let pct = KeyboardDiagram.coverage(session.touchedKeys)
             VStack(spacing: 6) {
@@ -70,8 +73,13 @@ private struct SolidView: View {
             VStack(spacing: 16) {
                 if case .countdown(let n) = session.phase {
                     Text("Locking in \(n)…").font(.title)
+                    Button("Cancel") { session.end() }
                 } else {
-                    Text(unlockHint(session)).font(.title3).opacity(hint.visible ? 1 : 0)
+                    VStack(spacing: 6) {
+                        Text(unlockHint(session)).font(.title3)
+                        Text("Power button and Touch ID still work").font(.caption).opacity(0.6)
+                    }
+                    .opacity(hint.visible ? 1 : 0)
                 }
                 if session.holdProgress > 0 {
                     UnlockRing(progress: session.holdProgress, size: 56, ink: ink)
@@ -101,7 +109,11 @@ private struct PillView: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(label).font(.system(size: 13, weight: .medium)).monospacedDigit()
-            UnlockRing(progress: session.holdProgress, size: 16, ink: .white)
+            if case .countdown = session.phase {
+                Button("Cancel") { session.end() }.controlSize(.small)
+            } else {
+                UnlockRing(progress: session.holdProgress, size: 16, ink: .white)
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)

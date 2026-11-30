@@ -51,7 +51,7 @@ import SwiftUI
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.contentView = NSHostingView(rootView: LockView(session: session, isPrimaryScreen: isPrimary))
+        panel.contentView = FirstMouseHostingView(rootView: LockView(session: session, isPrimaryScreen: isPrimary))
         panel.setFrame(frame(on: screen), display: false)
         return panel
     }
@@ -64,4 +64,10 @@ import SwiftUI
         return NSRect(x: f.midX - s.width / 2, y: top - s.height - 8,
                       width: s.width, height: s.height)
     }
+}
+
+/// The panel never becomes key, so without first-mouse a click on LockView's buttons
+/// would be swallowed as an activation click.
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

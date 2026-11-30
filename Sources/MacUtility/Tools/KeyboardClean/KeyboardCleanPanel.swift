@@ -115,17 +115,40 @@ struct KeyboardCleanPanel: View {
         .onDisappear { trust.stopPolling() }
     }
 
-    // ponytail: checked on each render, not observed; add a runningApplications KVO if stale warnings matter.
+    /// Apps whose own event taps, HID access, or remote input the lock's tap can't stop (I11).
+    private static let interferingBundleIDs: Set<String> = [
+        "com.valvesoftware.steam",
+        "com.hegenberg.BetterTouchTool",
+        "com.stairways.keyboardmaestro.engine",
+        "org.hammerspoon.Hammerspoon",
+        "com.teamviewer.TeamViewer",
+        "com.philandro.anydesk",
+    ]
+    @StateObject private var interfering = InterferingApps()
+
+    private final class InterferingApps: ObservableObject {
+        @Published var names: [String] = []
+
+        func refresh() {
+            let found = NSWorkspace.shared.runningApplications.compactMap { app -> String? in
+                guard let id = app.bundleIdentifier,
+                      id.hasPrefix("org.pqrs.") || KeyboardCleanPanel.interferingBundleIDs.contains(id) else { return nil }
+                return app.localizedName ?? id
+            }
+            names = Set(found).sorted()
+        }
+    }
+
     @ViewBuilder private var warnings: some View {
-        let names = NSWorkspace.shared.runningApplications.compactMap { app -> String? in
-            guard let id = app.bundleIdentifier,
-                  id.hasPrefix("org.pqrs.") || id == "com.valvesoftware.steam" else { return nil }
-            return app.localizedName ?? id
+        Group {
+            if !interfering.names.isEmpty {
+                Text("\(interfering.names.joined(separator: ", ")) can read or inject input outside the lock and may still see keys or move the pointer while locked. Quit before cleaning.")
+                    .font(.callout).foregroundStyle(.orange)
+            }
         }
-        if !names.isEmpty {
-            Text("\(Set(names).sorted().joined(separator: ", ")) reads the keyboard directly and may still see keys while locked (I11). Quit it before cleaning.")
-                .font(.callout).foregroundStyle(.orange)
-        }
+        .onAppear(perform: interfering.refresh)
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in interfering.refresh() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in interfering.refresh() }
     }
 
     private var presets: some View {
