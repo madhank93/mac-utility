@@ -57,7 +57,7 @@ enum DisplayMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Each relay step leaves free only the device that advances it.
+/// Each relay step is advanced by a device that is not being wiped (S9).
 enum RelayStep: Int {
     case keyboard = 1, trackpad, screen
     var next: RelayStep? { RelayStep(rawValue: rawValue + 1) }

@@ -50,7 +50,7 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 - [ ] S5 — connect/disconnect a display mid-lock → overlay added/removed `[HW: external display]`
 - [ ] S11 — mirrored displays; Sidecar/AirPlay display → covered `[HW: external display / iPad]`
 - [ ] S7 — notch Mac, Small pill → pill sits below the notch/menu bar, not under it
-- [ ] S10 — clamshell or non-notch display, Small pill → pill shown on the display holding the cursor `[HW: external display]`
+- [ ] S10 — clamshell or non-notch display, Small pill → pill shown on every display, below its menu bar `[HW: external display]`
 
 ## Safety: sleep, lock, secure input
 - [ ] S1 — close lid / Apple menu > Sleep while locked → on wake, session ended, input works

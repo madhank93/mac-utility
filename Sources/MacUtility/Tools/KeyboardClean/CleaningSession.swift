@@ -131,7 +131,10 @@ import IOKit.pwr_mgt
     /// S3: with secure input on, the tap never sees keystrokes.
     private func secureInputMessage() -> String? {
         guard IsSecureEventInputEnabled() else { return nil }
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Another app"
+        // kCGSSessionSecureInputPID is undocumented; the holder is often a background app.
+        let pid = (CGSessionCopyCurrentDictionary() as? [String: Any])?["kCGSSessionSecureInputPID"] as? Int
+        let app = pid.flatMap { NSRunningApplication(processIdentifier: pid_t($0))?.localizedName }
+            ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "Another app"
         return "\(app) has secure keyboard entry on, so keys can't be blocked. Close its password field or turn off Secure Keyboard Entry, then try again."
     }
 

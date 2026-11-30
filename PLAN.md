@@ -136,7 +136,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 | S7 | Notch | Lay out within `safeAreaInsets` |
 | S8 | Notifications | Above screenSaver level is fine; Focus toggle skipped for v1 |
 | S9 | Relay clean: device that unlocks is the one not being wiped | Keyboard step → trackpad click advances; trackpad step → Space advances; screen step locks both, hold-click or timer ends it |
-| S10 | Notch island on a display without a notch / clamshell mode | Fall back to floating pill on the display holding the cursor |
+| S10 | Notch island on a display without a notch / clamshell mode | No notch island in v1: floating pill on every display |
 | S11 | Mirrored displays / Sidecar / AirPlay display | One overlay per `NSScreen`; mirrored sets report one screen — test both |
 
 ### Failsafe (F) — user must never be stuck
@@ -147,7 +147,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 | F3 | `kCGEventTapDisabledByTimeout` / `ByUserInput` | Re-enable immediately; if it fails, end lock and drop overlay |
 | F4 | Accessibility revoked mid-lock | Tap invalidates → tear down |
 | F5 | Hold-to-unlock impossible (broken button) | Auto-unlock is mandatory when trackpad is locked; no "never" option |
-| F6 | Last resort | Power button / hard reboot; documented |
+| F6 | Last resort | Power button (hold to force restart); documented |
 
 ### Permissions and install (P)
 | # | Case | Handling |
