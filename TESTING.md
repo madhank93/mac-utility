@@ -64,6 +64,7 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 - [ ] S3 — Keyboard only, mid-lock click into a password field → session ends within 1 s with alert
 - [ ] I11 — Karabiner, Steam, BetterTouchTool, Keyboard Maestro, Hammerspoon, TeamViewer or AnyDesk running → panel warns; quitting it clears the warning live
 - [ ] I10 — Voice Control / Keyboard Viewer input during lock → passes through
+- [ ] I10 — Screen Sharing from another Mac during lock → remote keys and clicks pass through
 
 ## Watchdog and timeout
 - [ ] Auto-unlock 1 / 2 / 5 min → overlay countdown "Unlocks in m:ss"; session ends at 0
@@ -89,6 +90,7 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 
 ## Overlays B/C (Screen tab)
 - [ ] Dim with key map → diagram matches hardware layout (ANSI/ISO/JIS), percent, countdown, ring
+- [ ] Plug in an ISO/JIS keyboard after launch, type on it, lock → diagram follows the new layout
 - [ ] Black / White → solid fill; hint fades after 2 s; ring appears while holding
 - [ ] Small pill → "Cleaning · m:ss"; screen visible; ring in pill while holding
 - [ ] Countdown 0 / 3 / 5 s → "Locking in n…" then lock; 0 locks immediately
@@ -105,6 +107,7 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 - [ ] ⌃⌥⌘K from another app (hotkey hint hidden if another app owns it)
 - [ ] Menu bar item > Start Cleaning
 - [ ] `open macutility://clean`
+- [ ] Unlock, then `open macutility://clean` within 10 s → ignored; after 10 s → locks
 - [ ] Shortcuts "Open URLs" with `macutility://clean`
 - [ ] Dock click with "Start cleaning when the Dock icon is clicked" on; off → just opens window
 - [ ] Show in Dock / Menu bar / Both → app appears where set

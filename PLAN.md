@@ -110,7 +110,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 | I7 | Wacom / tablet | Block tablet event types under "mouse" |
 | I8 | Touch Bar (Intel) | Private API — skipped for v1 |
 | I9 | Power button, Touch ID, lid | Cannot block. Warn on overlay; see S1 |
-| I10 | Voice Control / Switch Control / Keyboard Viewer | Let accessibility-injected events through |
+| I10 | Voice Control / Switch Control / Keyboard Viewer | Let every process-injected event through (pid ≠ 0), remote-control tools included: they are not physical contact, and they are a way back in |
 | I11 | Apps reading HID directly (games via GCKeyboard, Steam, Karabiner, remote-desktop tools) | Event tap can't stop them. Detect known bundle IDs running; warn on main window |
 | I12 | Cloth presses many keys at once (rollover) | Coverage map counts each keycode; no assumptions about one-key-at-a-time |
 | I13 | Keyboard layout switch hotkey (⌃Space, fn) | Blocked like any key; restore input source at unlock if it changed |

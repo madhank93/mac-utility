@@ -15,6 +15,8 @@ import IOKit.pwr_mgt
     @Published private(set) var remainingSeconds: Double?
     @Published var lastError: String?
     @Published private(set) var options = LockOptions()
+    private(set) var lastEndedAt: Date?
+    static let urlStartCooldown: TimeInterval = 10
 
     private var blocker: InputBlocker?
     private var overlay: LockOverlay?
@@ -214,6 +216,7 @@ import IOKit.pwr_mgt
         inputSource = nil
         holdProgress = 0
         remainingSeconds = nil
+        lastEndedAt = Date()
         phase = .idle
     }
 

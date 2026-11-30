@@ -200,7 +200,8 @@ struct KeyboardDiagram: View {
     private static let modifierRow: [Key] = [k("fn", kVK_Function), k("ctrl", kVK_Control), k("opt", kVK_Option),
         k("cmd", kVK_Command, 1.25), k("", kVK_Space, 5), k("cmd", kVK_RightCommand, 1.25), k("opt", kVK_RightOption)]
 
-    static let layout = Int(KBGetLayoutType(Int16(LMGetKbdType())))
+    // Read on each access so a keyboard attached after launch gets its own layout.
+    static var layout: Int { Int(KBGetLayoutType(Int16(LMGetKbdType()))) }
 
     static func rows(for layout: Int) -> [[Key]] {
         switch layout {
@@ -229,7 +230,7 @@ struct KeyboardDiagram: View {
         }
     }
 
-    static let rows: [[Key]] = rows(for: layout)
+    static var rows: [[Key]] { rows(for: layout) }
     static let arrows = (left: k("◀", kVK_LeftArrow), up: k("▲", kVK_UpArrow),
                          down: k("▼", kVK_DownArrow), right: k("▶", kVK_RightArrow))
 
@@ -239,18 +240,20 @@ struct KeyboardDiagram: View {
         rows(for: layout).dropFirst().flatMap { $0 } + [k("esc", kVK_Escape), arrows.left, arrows.up, arrows.down, arrows.right]
     }
 
-    static let allCodes: Set<UInt16> = Set(countedKeys(for: layout).map { UInt16($0.code) })
+    static var allCodes: Set<UInt16> { Set(countedKeys(for: layout).map { UInt16($0.code) }) }
 
     static func coverage(_ touched: Set<UInt16>) -> Double {
-        Double(touched.intersection(allCodes).count) / Double(allCodes.count)
+        let all = allCodes
+        return Double(touched.intersection(all).count) / Double(all.count)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Self.gap) {
-            ForEach(Self.rows.indices, id: \.self) { i in
+        let rows = Self.rows
+        return VStack(alignment: .leading, spacing: Self.gap) {
+            ForEach(rows.indices, id: \.self) { i in
                 HStack(spacing: Self.gap) {
-                    ForEach(Self.rows[i].indices, id: \.self) { j in cap(Self.rows[i][j]) }
-                    if i == Self.rows.count - 1 { arrowCluster }
+                    ForEach(rows[i].indices, id: \.self) { j in cap(rows[i][j]) }
+                    if i == rows.count - 1 { arrowCluster }
                 }
             }
         }

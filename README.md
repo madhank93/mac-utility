@@ -54,7 +54,9 @@ Accessibility list and add it back.
 
 The **What to lock** tab has the same toggles. Blocked input includes media, brightness and
 backlight keys, fn/Globe, gestures, scrolling and tablet events. Events injected by other
-processes (Voice Control, Switch Control, Keyboard Viewer) pass through.
+processes (Voice Control, Switch Control, Keyboard Viewer) pass through, and so does input from
+remote-control tools such as Screen Sharing: the lock guards against a cloth on the keys, not a
+remote user, and a remote session stays a way back in if the local failsafes fail.
 
 **Relay** cleans one device at a time; only the action that advances gets through:
 

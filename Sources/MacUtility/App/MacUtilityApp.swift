@@ -107,9 +107,11 @@ private struct MenuContent: View {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if urls.contains(where: { $0.scheme == "macutility" && $0.host == "clean" }) {
-            CleaningSession.shared.start()
-        }
+        guard urls.contains(where: { $0.scheme == "macutility" && $0.host == "clean" }) else { return }
+        let session = CleaningSession.shared
+        // Any app or page can fire this URL, so it must not re-lock right after an unlock.
+        if let ended = session.lastEndedAt, -ended.timeIntervalSinceNow < CleaningSession.urlStartCooldown { return }
+        session.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
