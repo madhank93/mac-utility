@@ -199,7 +199,7 @@ Known constraints for later:
 | 5 | Overlays B and C, hotkey, Shortcuts action, URL scheme | Feature-complete |
 | 6 | Manual test matrix (all rows above), notarized release, cask | `brew install --cask` works |
 
-Skipped for v1: Touch Bar (I8), Focus/DND toggle (S8).
+Skipped for v1: Touch Bar (I8), Focus/DND toggle (S8), Sparkle updates (T2; the cask covers updates), grime map (T3).
 
 ### Manual test matrix
 Every key row · fn/Globe · media keys · Mission Control/Launchpad keys · ⌘Tab ·
