@@ -149,6 +149,9 @@ final class InputBlocker {
             // The tap stays up, but our posted reset carries our pid and passes as injected.
             lock.lock(); eatDeadline = CFAbsoluteTimeGetCurrent() + 10; lock.unlock()
             restoreModifiers()
+            // Released between the check above and arming: nothing left to eat, and staying
+            // armed would swallow the next real click's mouse-up.
+            if !CGEventSource.buttonState(.hidSystemState, button: .left) { teardown(expected: true) }
         } else {
             teardown(expected: true)
             restoreModifiers()

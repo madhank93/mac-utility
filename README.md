@@ -56,7 +56,7 @@ The **What to lock** tab has the same toggles. Blocked input includes media, bri
 backlight keys, fn/Globe, gestures, scrolling and tablet events. Events injected by other
 processes (Voice Control, Switch Control, Keyboard Viewer) pass through.
 
-**Relay** cleans one device at a time, leaving free only the device that advances:
+**Relay** cleans one device at a time; only the action that advances gets through:
 
 1. Wipe the keyboard. Click to continue.
 2. Wipe the trackpad. Press Space to continue.

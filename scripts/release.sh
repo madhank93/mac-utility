@@ -35,4 +35,6 @@ ditto -c -k --keepParent "$app" "$zip"
 
 codesign --verify --strict --verbose=2 "$app"
 spctl -a -t exec -vv "$app"
-shasum -a 256 "$zip"
+sha="$(shasum -a 256 "$zip" | awk '{print $1}')"
+sed -i '' -e "s/^  version \".*\"/  version \"$version\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/macutility.rb
+echo "$zip  sha256 $sha (written to Casks/macutility.rb)"

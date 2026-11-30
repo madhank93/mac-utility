@@ -213,11 +213,17 @@ struct KeyboardDiagram: View {
             return [fnRow, number, qwerty, home, shift, modifierRow]
         case kKeyboardJIS:
             // JIS Macs have no grave key left of 1, so it's dropped rather than left unreachable.
-            let number: [Key] = numberRow.dropFirst().dropLast() + [k("¥", kVK_JIS_Yen), k("delete", kVK_Delete, 1.5)]
+            // Same ANSI keycodes, JIS caps: = is ^, [ ] are @ [, ' is :, and \ is ] on the home row.
+            let number: [Key] = numberRow.dropFirst().dropLast(2)
+                + [k("^", kVK_ANSI_Equal), k("¥", kVK_JIS_Yen), k("delete", kVK_Delete, 1.5)]
+            let qwerty: [Key] = qwertyRow.dropLast(3)
+                + [k("@", kVK_ANSI_LeftBracket), k("[", kVK_ANSI_RightBracket), k("return", kVK_Return, 1.5)]
+            let home: [Key] = homeRow.dropLast(2)
+                + [k(":", kVK_ANSI_Quote), k("]", kVK_ANSI_Backslash), k("return", kVK_Return, 1.25)]
             let shift: [Key] = shiftRow.dropLast() + [k("_", kVK_JIS_Underscore), k("shift", kVK_RightShift, 1.25)]
             let space: [Key] = [k("英数", kVK_JIS_Eisu), k("", kVK_Space, 3), k("かな", kVK_JIS_Kana)]
             let modifier: [Key] = modifierRow.prefix(4) + space + modifierRow.suffix(2)
-            return [fnRow, number, qwertyRow, homeRow, shift, modifier]
+            return [fnRow, number, qwerty, home, shift, modifier]
         default:
             return [fnRow, numberRow, qwertyRow, homeRow, shiftRow, modifierRow]
         }
