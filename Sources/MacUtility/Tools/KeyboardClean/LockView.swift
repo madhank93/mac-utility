@@ -230,7 +230,6 @@ struct KeyboardDiagram: View {
         }
     }
 
-    static var rows: [[Key]] { rows(for: layout) }
     static let arrows = (left: k("◀", kVK_LeftArrow), up: k("▲", kVK_UpArrow),
                          down: k("▼", kVK_DownArrow), right: k("▶", kVK_RightArrow))
 
@@ -248,7 +247,7 @@ struct KeyboardDiagram: View {
     }
 
     var body: some View {
-        let rows = Self.rows
+        let rows = Self.rows(for: Self.layout)
         return VStack(alignment: .leading, spacing: Self.gap) {
             ForEach(rows.indices, id: \.self) { i in
                 HStack(spacing: Self.gap) {

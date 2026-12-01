@@ -21,8 +21,13 @@ struct LockOptions: Equatable {
     }
 
     /// F5: a locked pointer (relay locks it from step 2) may make hold-to-unlock impossible.
+    /// Values are capped to the panel's choices: defaults are writable by any process, and the
+    /// watchdog backstops scale with them, so a huge value would lock the user out.
     mutating func enforceAutoUnlock() {
         if (pointer || relayStep != nil) && autoUnlockSeconds == nil { autoUnlockSeconds = 120 }
+        if let a = autoUnlockSeconds, !(a <= 300) { autoUnlockSeconds = 300 }   // also catches NaN
+        let h = holdToUnlockSeconds
+        if !(1...10).contains(h) { holdToUnlockSeconds = h > 10 ? 10 : 3 }
     }
 
     static func fromDefaults(_ d: UserDefaults = .standard) -> LockOptions {
@@ -52,9 +57,8 @@ struct LockOptions: Equatable {
     }
 }
 
-enum DisplayMode: String, CaseIterable, Identifiable {
+enum DisplayMode: String {
     case dim, black, white, pill
-    var id: String { rawValue }
 }
 
 /// Each relay step is advanced by a device that is not being wiped (S9).

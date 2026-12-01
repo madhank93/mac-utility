@@ -146,7 +146,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 | F2 | Main thread hang | Tap on its own thread/run loop; OS times out a stalled tap anyway |
 | F3 | `kCGEventTapDisabledByTimeout` / `ByUserInput` | Re-enable immediately; if it fails, end lock and drop overlay. Next mouse-down clears any pending mouse-up state (release lost while disabled) |
 | F4 | Accessibility revoked mid-lock | Tap invalidates → tear down |
-| F5 | Hold-to-unlock impossible (broken button) | Auto-unlock is mandatory when trackpad is locked; no "never" option |
+| F5 | Hold-to-unlock impossible (broken button) | Auto-unlock is mandatory when trackpad is locked; no "never" option. Stored hold/auto-unlock values capped at 10 s / 300 s |
 | F6 | Last resort | Power button (hold to force restart); documented |
 
 ### Permissions and install (P)

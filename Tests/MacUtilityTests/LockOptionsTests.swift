@@ -17,6 +17,18 @@ struct LockOptionsTests {
         #expect(o.autoUnlockSeconds == expected)
     }
 
+    @Test(arguments: [
+        // (hold in, auto in, hold out, auto out)
+        (3, 120, 3, 120), (1e9, 1e9, 10, 300), (0, .infinity, 3, 300), (.nan, .nan, 3, 300), (10, 300, 10, 300),
+    ] as [(Double, Double, Double, Double)])
+    func testEnforceCapsExternalValues(hold: Double, auto: Double, holdOut: Double, autoOut: Double) {
+        var o = LockOptions()
+        o.holdToUnlockSeconds = hold
+        o.autoUnlockSeconds = auto
+        o.enforceAutoUnlock()
+        #expect(o.holdToUnlockSeconds == holdOut && o.autoUnlockSeconds == autoOut)
+    }
+
     @Test func testRelayChain() {
         #expect(RelayStep.keyboard.next == .trackpad)
         #expect(RelayStep.trackpad.next == .screen)

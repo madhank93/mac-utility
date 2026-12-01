@@ -12,6 +12,30 @@ wiped, in memory, to draw the coverage map.
 - Swift 6 toolchain (Xcode or Command Line Tools)
 - Accessibility permission (the input lock uses an event tap)
 
+## Install
+
+No release is published yet; until then, build from source below.
+
+Homebrew (the repo is not named `homebrew-*`, so the tap needs its URL):
+
+```bash
+brew tap madhank93/mac-utility https://github.com/madhank93/mac-utility
+brew install --cask macutility
+```
+
+Manual: download `MacUtility-<version>.zip` from the GitHub Releases page, unzip it, drag
+`MacUtility.app` to `/Applications` and open it.
+
+Release builds are notarized. A dev or ad-hoc build copied to another Mac needs right-click >
+Open (or `xattr -dr com.apple.quarantine /Applications/MacUtility.app`).
+
+Uninstall, then remove the Accessibility entry:
+
+```bash
+brew uninstall --zap --cask macutility
+tccutil reset Accessibility com.madhan.macutility
+```
+
 ## Build and run
 
 ```bash
@@ -126,3 +150,10 @@ SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=<profile>
 with the Developer ID identity, notarizes and staples it, and writes
 `build/MacUtility-<version>.zip` along with its SHA-256. Re-grant Accessibility once after
 switching to a Developer ID build (see above).
+
+Then publish the zip and commit the version and SHA-256 that `release.sh` wrote to the cask:
+
+```bash
+gh release create v<version> build/MacUtility-<version>.zip
+git commit -m "Release <version>" Casks/macutility.rb
+```

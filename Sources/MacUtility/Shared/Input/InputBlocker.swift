@@ -81,8 +81,6 @@ final class InputBlocker {
     /// Monotonic, so a wall-clock change can't stretch or cut a lock.
     static func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-    init() {}
-
     func start(options: LockOptions) throws {
         let me = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,

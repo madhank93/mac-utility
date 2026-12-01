@@ -32,6 +32,8 @@ import IOKit.pwr_mgt
 
     func start(options: LockOptions = .fromDefaults()) {
         guard phase == .idle, !alerting else { return }
+        // Without the grant the tap can't start; say so now instead of after a countdown.
+        guard Permissions.isTrusted else { fail(Self.needsAccessibility); return }
         if let message = secureInputMessage(options) { fail(message); return }
         lastError = nil
         var options = options
@@ -99,7 +101,7 @@ import IOKit.pwr_mgt
             // P2: trusted yet the tap fails = a stale grant from an earlier signature.
             fail(Permissions.isTrusted
                  ? "Couldn't start the input lock. Re-grant Accessibility: remove Mac Utility from the list, then add it again."
-                 : "Mac Utility needs Accessibility permission. Grant it in System Settings › Privacy & Security › Accessibility.")
+                 : Self.needsAccessibility)
             return
         }
         self.blocker = blocker
@@ -128,6 +130,9 @@ import IOKit.pwr_mgt
             }
         }
     }
+
+    private static let needsAccessibility =
+        "Mac Utility needs Accessibility permission. Grant it in System Settings › Privacy & Security › Accessibility."
 
     /// S3: with secure input on, the tap never sees keystrokes. Pointer-only locks are unaffected.
     private func secureInputMessage(_ options: LockOptions) -> String? {

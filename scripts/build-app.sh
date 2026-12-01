@@ -21,6 +21,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleIdentifier</key><string>com.madhan.macutility</string>
     <key>CFBundleName</key><string>MacUtility</string>
+    <key>CFBundleDisplayName</key><string>Mac Utility</string>
     <key>CFBundleExecutable</key><string>MacUtility</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1</string>

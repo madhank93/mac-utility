@@ -102,7 +102,7 @@ struct KeyboardCleanPanel: View {
             }
             if Permissions.shouldMoveToApplications {
                 HStack {
-                    Text("Move Mac Utility to Applications first, or the permission won't stick.")
+                    Text("Quit, drag Mac Utility into Applications, and open it from there, or the permission won't stick.")
                         .font(.callout).foregroundStyle(.orange)
                     Button("Show in Finder") { Permissions.revealInFinder() }
                 }

@@ -11,5 +11,16 @@ cask "macutility" do
 
   app "MacUtility.app"
 
-  zap trash: "~/Library/Preferences/com.madhan.macutility.plist"
+  uninstall quit: "com.madhan.macutility"
+
+  zap trash: [
+    "~/Library/Preferences/com.madhan.macutility.plist",
+    "~/Library/Saved Application State/com.madhan.macutility.savedState",
+  ]
+
+  caveats <<~EOS
+    Mac Utility needs Accessibility permission on first launch.
+    After uninstalling, remove the grant with:
+      tccutil reset Accessibility com.madhan.macutility
+  EOS
 end
