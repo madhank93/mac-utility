@@ -40,6 +40,7 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 - [ ] M2 — start with mouse button held → release is delivered; no stuck drag
 - [ ] M2 — start with right button held (and a middle button) → release delivered; no stuck context menu `[HW: 3-button mouse]`
 - [ ] M3 — complete hold-to-unlock over a button in another app → that button is not clicked
+- [ ] M3 — Hold 10 s, pointer locked: press and keep holding over another app's button ~5 s before auto-unlock → session ends; releasing does not click it
 - [ ] Hold 3 / 5 / 10 s (Unlocking tab) → ring fills with a haptic tick each second; releasing early cancels
 - [ ] M5 — wipe trackpad normally on 3 s setting → no accidental unlock
 
@@ -61,6 +62,8 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 - [ ] S3 — Terminal > Secure Keyboard Entry on, then Start → refused; names Terminal
 - [ ] S3 — Start, then focus a password field during the countdown → lock refused when countdown ends
 - [ ] S3 — trigger a refusal via ⌃⌥⌘K with the main window closed → alert shows the reason
+- [ ] S3 — same refusal with the main window open but behind another app → alert shows
+- [ ] S3 — pointer-only lock with Terminal Secure Keyboard Entry on → lock starts, pointer blocked, session not ended by the 1 s check
 - [ ] S3 — Keyboard only, mid-lock click into a password field → session ends within 1 s with alert
 - [ ] I11 — Karabiner, Steam, BetterTouchTool, Keyboard Maestro, Hammerspoon, TeamViewer or AnyDesk running → panel warns; quitting it clears the warning live
 - [ ] I10 — Voice Control / Keyboard Viewer input during lock → passes through
@@ -108,6 +111,7 @@ Defaults: hold to unlock 3 s, auto-unlock 2 min, countdown 3 s.
 - [ ] Menu bar item > Start Cleaning
 - [ ] `open macutility://clean`
 - [ ] Unlock, then `open macutility://clean` within 10 s → ignored; after 10 s → locks
+- [ ] `open macutility://clean` refused (secure input on), clear it, retry at once → locks (no cooldown)
 - [ ] Shortcuts "Open URLs" with `macutility://clean`
 - [ ] Dock click with "Start cleaning when the Dock icon is clicked" on; off → just opens window
 - [ ] Show in Dock / Menu bar / Both → app appears where set

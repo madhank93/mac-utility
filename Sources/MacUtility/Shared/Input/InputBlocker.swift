@@ -75,9 +75,11 @@ final class InputBlocker {
     private var restored = false
     private var capsLockAtStart: Bool?
     // Watchdog state, read on the tap thread so unlock works even if main hangs.
-    private var leftDownAt: CFAbsoluteTime?
-    private var hardDeadline: CFAbsoluteTime = .infinity
-    private var eatDeadline: CFAbsoluteTime = .infinity
+    private var leftDownAt: TimeInterval?
+    private var hardDeadline: TimeInterval = .infinity
+    private var eatDeadline: TimeInterval = .infinity
+    /// Monotonic, so a wall-clock change can't stretch or cut a lock.
+    static func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     init() {}
 
@@ -99,7 +101,7 @@ final class InputBlocker {
         leftDownAt = nil
         eatDeadline = .infinity
         // Auto-unlock runs on main; this backstop fires if main never gets to it.
-        hardDeadline = options.autoUnlockSeconds.map { CFAbsoluteTimeGetCurrent() + $0 + 15 } ?? .infinity
+        hardDeadline = options.autoUnlockSeconds.map { Self.now() + $0 + 15 } ?? .infinity
         // M2: a button already down at lock time gets its release delivered.
         passNextMouseUp = CGEventSource.buttonState(.hidSystemState, button: .left)
         passButtonUps = Set((1...4).compactMap { n -> Int64? in
@@ -147,7 +149,7 @@ final class InputBlocker {
         if swallowNextMouseUp {
             // Eat until the button is really released; the watchdog caps the wait.
             // The tap stays up, but our posted reset carries our pid and passes as injected.
-            lock.lock(); eatDeadline = CFAbsoluteTimeGetCurrent() + 10; lock.unlock()
+            lock.lock(); eatDeadline = Self.now() + 10; lock.unlock()
             restoreModifiers()
             // Released between the check above and arming: nothing left to eat, and staying
             // armed would swallow the next real click's mouse-up.
@@ -161,7 +163,7 @@ final class InputBlocker {
     /// Main-independent failsafe: runs on the tap thread every 0.25 s.
     /// Returns false when the tap is gone and the thread's run loop should end.
     private func checkWatchdog(_ port: CFMachPort) -> Bool {
-        let now = CFAbsoluteTimeGetCurrent()
+        let now = Self.now()
         lock.lock()
         let alive = tap != nil && CFMachPortIsValid(port)
         // While eating the session has already ended; only the eat cap applies.
@@ -263,7 +265,7 @@ final class InputBlocker {
         // Relay steps 1-2 end only by timer: a wiped trackpad must not unlock or trip the hold watchdog.
         let holdUnlocks = options.relayStep == nil || options.relayStep == .screen
         if holdUnlocks && (type == .leftMouseDown || type == .leftMouseUp) {
-            lock.lock(); leftDownAt = type == .leftMouseDown ? CFAbsoluteTimeGetCurrent() : nil; lock.unlock()
+            lock.lock(); leftDownAt = type == .leftMouseDown ? Self.now() : nil; lock.unlock()
         }
 
         switch type {

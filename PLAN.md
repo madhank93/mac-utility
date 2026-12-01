@@ -120,7 +120,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 |---|---|---|
 | M1 | Lock starts with ⌘ (or hotkey modifiers) held | Countdown; let key-ups through for keys down at lock time; post a clear-flags `flagsChanged` on unlock |
 | M2 | Lock starts with mouse button down | Let the matching mouse-up through |
-| M3 | Unlock gesture's own mouse-up | Swallow it so it does not click the app underneath |
+| M3 | Unlock gesture's own mouse-up | Swallow it so it does not click the app underneath; same for a button held when auto-unlock fires |
 | M4 | Key held through unlock | App gets key-up without key-down; harmless |
 | M5 | Accidental unlock while wiping trackpad | 3 s hold is rare when wiping; offer 5 s / 10 s |
 
@@ -129,7 +129,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 |---|---|---|
 | S1 | Sleep, lid close, power press, screen lock | **End cleaning mode.** At the lock screen the tap does not apply — wiping would type into the password field |
 | S2 | Display sleep during long clean | `IOPMAssertion` (prevent idle display sleep) while locked |
-| S3 | Secure input on (password field, Terminal Secure Keyboard Entry) | Tap does not see keys. Check `IsSecureEventInputEnabled()` before start; warn and name the app |
+| S3 | Secure input on (password field, Terminal Secure Keyboard Entry) | Tap does not see keys. Check `IsSecureEventInputEnabled()` before start; warn and name the app. Keyboard locks only — pointer-only locks ignore it |
 | S4 | Fast user switching | End cleaning mode |
 | S5 | Display connected/removed mid-lock | Observe `didChangeScreenParametersNotification`; add/remove overlays |
 | S6 | Full-screen apps, Spaces, Stage Manager | `.screenSaver` level, `.canJoinAllSpaces` + `.fullScreenAuxiliary` |
@@ -144,7 +144,7 @@ Xcode build (SwiftPM doesn't emit the intents metadata) — revisit with Phase 6
 |---|---|---|
 | F1 | App crash | Tap dies with process → input restored |
 | F2 | Main thread hang | Tap on its own thread/run loop; OS times out a stalled tap anyway |
-| F3 | `kCGEventTapDisabledByTimeout` / `ByUserInput` | Re-enable immediately; if it fails, end lock and drop overlay |
+| F3 | `kCGEventTapDisabledByTimeout` / `ByUserInput` | Re-enable immediately; if it fails, end lock and drop overlay. Next mouse-down clears any pending mouse-up state (release lost while disabled) |
 | F4 | Accessibility revoked mid-lock | Tap invalidates → tear down |
 | F5 | Hold-to-unlock impossible (broken button) | Auto-unlock is mandatory when trackpad is locked; no "never" option |
 | F6 | Last resort | Power button (hold to force restart); documented |

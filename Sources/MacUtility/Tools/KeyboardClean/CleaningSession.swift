@@ -112,7 +112,7 @@ import IOKit.pwr_mgt
             "Keyboard cleaning in progress" as CFString,
             &assertionID)
 
-        let deadline = options.autoUnlockSeconds.map { Date().addingTimeInterval($0) }
+        let deadline = options.autoUnlockSeconds.map { InputBlocker.now() + $0 }
         remainingSeconds = options.autoUnlockSeconds
         tickTimer = Self.timer(1) { [weak self] in
             MainActor.assumeIsolated {
@@ -122,7 +122,7 @@ import IOKit.pwr_mgt
                 // S3: a click (pointer unlocked) can focus a password field mid-lock, hiding keys from the tap.
                 if let message = self.secureInputMessage(self.options) { self.end(); self.fail(message); return }
                 guard let deadline else { return }
-                let left = deadline.timeIntervalSinceNow
+                let left = deadline - InputBlocker.now()
                 // M3: a button held at timeout was blocked on the way down, so its release must not click the app below.
                 if left <= 0 { self.finish(swallowNextMouseUp: self.options.pointer) } else { self.remainingSeconds = left }
             }

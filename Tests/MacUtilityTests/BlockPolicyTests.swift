@@ -97,3 +97,27 @@ struct BlockPolicyTests {
         #expect(o.autoUnlockSeconds == 120)
     }
 }
+
+struct ModifierSideTests {
+    // (keyCode, own device bit, opposite side's device bit)
+    @Test(arguments: [
+        (kVK_Control, 0x1, 0x2000), (kVK_RightControl, 0x2000, 0x1),
+        (kVK_Shift, 0x2, 0x4), (kVK_RightShift, 0x4, 0x2),
+        (kVK_Command, 0x8, 0x10), (kVK_RightCommand, 0x10, 0x8),
+        (kVK_Option, 0x20, 0x40), (kVK_RightOption, 0x40, 0x20),
+    ])
+    func testPressNeedsOwnSideBit(code: Int, own: UInt64, other: UInt64) {
+        let k = UInt16(code)
+        #expect(BlockPolicy.isKeyPress(.flagsChanged, keyCode: k, flags: CGEventFlags(rawValue: own)))
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: k, flags: CGEventFlags(rawValue: other)))
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: k, flags: []))
+    }
+
+    @Test func testUnknownFlagsChangedKeyIsNotAPress() {
+        #expect(!BlockPolicy.isKeyPress(.flagsChanged, keyCode: UInt16(kVK_ANSI_A), flags: CGEventFlags(rawValue: ~0)))
+    }
+
+    @Test func testCapsLockCountsEitherWay() {
+        #expect(BlockPolicy.isKeyPress(.flagsChanged, keyCode: UInt16(kVK_CapsLock), flags: .maskAlphaShift))
+    }
+}
