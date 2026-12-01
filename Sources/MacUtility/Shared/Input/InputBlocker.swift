@@ -224,6 +224,9 @@ final class InputBlocker {
         let button = event.getIntegerValueField(.mouseEventButtonNumber)
         lock.lock()
         let options = self.options, eating = eatingMouseUp
+        // A new press means the release we were waiting on was lost (e.g. while the tap was disabled).
+        if type == .leftMouseDown { passNextMouseUp = false }
+        if type == .rightMouseDown || type == .otherMouseDown { passButtonUps.remove(button) }
         var passMouseUp = type == .leftMouseUp && passNextMouseUp
         if passMouseUp { passNextMouseUp = false }
         if type == .rightMouseUp || type == .otherMouseUp { passMouseUp = passButtonUps.remove(button) != nil }
@@ -231,6 +234,7 @@ final class InputBlocker {
 
         if eating {
             if type == .leftMouseDragged { return nil }
+            if type == .leftMouseDown { teardown(expected: true); return event }
             guard type == .leftMouseUp else { return event }
             teardown(expected: true)
             return nil

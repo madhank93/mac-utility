@@ -32,7 +32,7 @@ import IOKit.pwr_mgt
 
     func start(options: LockOptions = .fromDefaults()) {
         guard phase == .idle, !alerting else { return }
-        if let message = secureInputMessage() { fail(message); return }
+        if let message = secureInputMessage(options) { fail(message); return }
         lastError = nil
         var options = options
         options.enforceAutoUnlock()
@@ -64,7 +64,7 @@ import IOKit.pwr_mgt
         countdownTimer?.invalidate()
         countdownTimer = nil
         // Secure input may have come on during the countdown.
-        if let message = secureInputMessage() { end(); fail(message); return }
+        if let message = secureInputMessage(options) { end(); fail(message); return }
 
         let blocker = InputBlocker()
         // Callbacks queued by a previous session's blocker must not touch this one.
@@ -120,17 +120,18 @@ import IOKit.pwr_mgt
                 // S1 fallback in case the lock notifications don't arrive.
                 if Self.screenIsLocked { self.end(); return }
                 // S3: a click (pointer unlocked) can focus a password field mid-lock, hiding keys from the tap.
-                if let message = self.secureInputMessage() { self.end(); self.fail(message); return }
+                if let message = self.secureInputMessage(self.options) { self.end(); self.fail(message); return }
                 guard let deadline else { return }
                 let left = deadline.timeIntervalSinceNow
-                if left <= 0 { self.end() } else { self.remainingSeconds = left }
+                // M3: a button held at timeout was blocked on the way down, so its release must not click the app below.
+                if left <= 0 { self.finish(swallowNextMouseUp: self.options.pointer) } else { self.remainingSeconds = left }
             }
         }
     }
 
-    /// S3: with secure input on, the tap never sees keystrokes.
-    private func secureInputMessage() -> String? {
-        guard IsSecureEventInputEnabled() else { return nil }
+    /// S3: with secure input on, the tap never sees keystrokes. Pointer-only locks are unaffected.
+    private func secureInputMessage(_ options: LockOptions) -> String? {
+        guard options.keyboard, IsSecureEventInputEnabled() else { return nil }
         // kCGSSessionSecureInputPID is undocumented; the holder is often a background app.
         let pid = (CGSessionCopyCurrentDictionary() as? [String: Any])?["kCGSSessionSecureInputPID"] as? Int
         let app = pid.flatMap { NSRunningApplication(processIdentifier: pid_t($0))?.localizedName }
@@ -141,7 +142,10 @@ import IOKit.pwr_mgt
     /// Starts from the hotkey, menu bar or URL have no panel showing lastError, so alert then.
     private func fail(_ message: String) {
         lastError = message
-        guard !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        // A refused start never locked, so it must not arm the URL cooldown and drop the retry.
+        lastEndedAt = nil
+        // isVisible stays true behind other apps; only an active app's panel is really seen.
+        guard !(NSApp.isActive && NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain })) else { return }
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = "Couldn't start cleaning"
