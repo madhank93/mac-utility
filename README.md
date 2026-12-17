@@ -26,8 +26,10 @@ brew install --cask macutility
 Manual: download `MacUtility-<version>.zip` from the GitHub Releases page, unzip it, drag
 `MacUtility.app` to `/Applications` and open it.
 
-Release builds are notarized. A dev or ad-hoc build copied to another Mac needs right-click >
-Open (or `xattr -dr com.apple.quarantine /Applications/MacUtility.app`).
+Release builds are notarized. macOS blocks a dev or ad-hoc build copied to another Mac, and
+on macOS 15+ right-click > Open no longer bypasses that. Open it once, then go to System
+Settings > Privacy & Security and click Open Anyway, or run
+`xattr -dr com.apple.quarantine /Applications/MacUtility.app`.
 
 Uninstall, then remove the Accessibility entry:
 
@@ -150,6 +152,10 @@ SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=<profile>
 with the Developer ID identity, notarizes and staples it, and writes
 `build/MacUtility-<version>.zip` along with its SHA-256. Re-grant Accessibility once after
 switching to a Developer ID build (see above).
+
+To try the cask before publishing, run `scripts/test-cask.sh build/MacUtility-<version>.zip`.
+It installs from the local zip through a throwaway `local/macutility-test` tap. With no
+argument, it builds and installs a dev zip.
 
 Then publish the zip and commit the version and SHA-256 that `release.sh` wrote to the cask:
 
